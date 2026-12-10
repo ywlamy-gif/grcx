@@ -13,7 +13,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
-    # MAS 走 IMAP 邮件订阅时必须；HKMA/SEC/BOE/ESMA 的 RSS 不需要。
+    # MAS + HKMA 邮件订阅走 IMAP 时必须；SEC/BOE/ESMA 的 RSS 不需要。
+    # HKMA 官方 RSS 仍是主源，IMAP 仅作补充。
     # 在 GitHub → Settings → Secrets and variables → Actions 添加：
     #   GRCX_IMAP_HOST      例：imap.gmail.com
     #   GRCX_IMAP_USERNAME  例：yourname@gmail.com
@@ -59,13 +60,18 @@ jobs:
           echo "===== NFRA local RSS server ====="
           curl -sS -o /dev/null -w "nfra-news.xml HTTP %{http_code}\n" http://localhost:8899/nfra-news.xml || echo "NFRA server NOT reachable"
           curl -sS -o /dev/null -w "nfra-rules.xml HTTP %{http_code}\n" http://localhost:8899/nfra-rules.xml || echo "NFRA server NOT reachable"
-          echo "===== MAS IMAP secrets / login ====="
+          echo "===== IMAP secrets / login / sender addresses ====="
           if [ -z "$GRCX_IMAP_HOST" ] || [ -z "$GRCX_IMAP_USERNAME" ] || [ -z "$GRCX_IMAP_PASSWORD" ]; then
-            echo "MAS: one or more GRCX_IMAP_* secrets MISSING -> GRCX silently skips IMAP"
+            echo "IMAP: one or more GRCX_IMAP_* secrets MISSING -> GRCX silently skips all IMAP sentinels"
           else
-            echo "MAS: all 3 secrets present, testing login..."
+            echo "IMAP: all 3 secrets present, testing login + sender filters..."
             python3 - <<'PY'
           import os, imaplib
+          senders = [
+              ("HKMA", "emailalert@hkma.gov.hk"),
+              ("MAS",  "ack-website@mas.gov.sg"),
+              ("MAS",  "mailinglist-website@mas.gov.sg"),
+          ]
           try:
               h = os.environ["GRCX_IMAP_HOST"]
               u = os.environ["GRCX_IMAP_USERNAME"]
@@ -73,11 +79,13 @@ jobs:
               with imaplib.IMAP4_SSL(h, 993, timeout=30) as m:
                   m.login(u, p)
                   m.select("INBOX", readonly=True)
-                  st, data = m.search(None, 'FROM', '"mailinglist-website@mas.gov.sg"')
-                  n = len(data[0].split()) if (st == "OK" and data and data[0]) else 0
-                  print("MAS: login OK; emails from mailinglist-website@mas.gov.sg =", n)
+                  print("IMAP: login OK")
+                  for jur, addr in senders:
+                      st, data = m.search(None, 'FROM', f'"{addr}"')
+                      n = len(data[0].split()) if (st == "OK" and data and data[0]) else 0
+                      print(f"IMAP: {jur} emails from {addr} = {n}")
           except Exception as e:
-              print("MAS: IMAP error:", e)
+              print("IMAP error:", e)
           PY
           fi
 
