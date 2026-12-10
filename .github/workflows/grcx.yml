@@ -11,7 +11,7 @@ permissions:
 jobs:
   watch:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 180   # 需大于命令内 timeout(9000s=150min)，否则 job 先被杀；4 框架本地 LLM 较慢
 
     # MAS + HKMA 邮件订阅走 IMAP 时必须；SEC/BOE/ESMA 的 RSS 不需要。
     # HKMA 官方 RSS 仍是主源，IMAP 仅作补充。
@@ -105,7 +105,8 @@ jobs:
       - name: Run one polling cycle
         run: |
           set +e
-          timeout 1800 uv run grcx watch --poll 99999
+          # 150 分钟：让 12 个源（含 HKMA 13 条 × 4 框架）都能轮到，超时后靠 poll 状态正常退出
+          timeout 9000 uv run grcx watch --poll 99999
           rc=$?
           set -e
           if [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ]; then
