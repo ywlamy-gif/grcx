@@ -13,6 +13,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
+    # MAS 走 IMAP 邮件订阅时必须；HKMA/SEC/BOE/ESMA 的 RSS 不需要。
+    # 在 GitHub → Settings → Secrets and variables → Actions 添加：
+    #   GRCX_IMAP_HOST      例：imap.gmail.com
+    #   GRCX_IMAP_USERNAME  例：yourname@gmail.com
+    #   GRCX_IMAP_PASSWORD  邮箱应用专用密码（不是登录密码）
+    env:
+      GRCX_IMAP_HOST: ${{ secrets.GRCX_IMAP_HOST }}
+      GRCX_IMAP_USERNAME: ${{ secrets.GRCX_IMAP_USERNAME }}
+      GRCX_IMAP_PASSWORD: ${{ secrets.GRCX_IMAP_PASSWORD }}
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -28,6 +38,18 @@ jobs:
         with:
           path: grcx-audit
           key: grcx-audit-${{ github.ref_name }}
+
+      - name: Generate NFRA RSS feeds
+        run: |
+          python3 nfra_to_rss.py
+          python3 -m http.server 8899 --directory nfra-rss > /tmp/nfra-http.log 2>&1 &
+          for i in $(seq 1 10); do
+            if curl -sf http://localhost:8899/nfra-news.xml > /dev/null; then
+              echo "NFRA RSS server is up"
+              break
+            fi
+            sleep 1
+          done
 
       - name: Start Ollama and pull private model
         run: |
