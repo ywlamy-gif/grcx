@@ -22,12 +22,32 @@ sentinels:
       url: https://www.hkma.gov.hk/eng/other-information/rss/rss_speeches.xml
       jurisdiction: HKMA          # 演讲：政策方向信号
 
+    # ------------------------------------------------------------
+    # 1b. HKMA 邮件订阅补充（2026-12-10 用户确认：确认邮件发件人 emailalert@hkma.gov.hk）
+    #     官方 RSS 上面 4 条仍是主源；此处用于捕捉 RSS 未覆盖的邮件提醒。
+    #     同一 URL 会被审计日志去重，不会重复入库。
+    # ------------------------------------------------------------
+    - type: imap
+      host: ${GRCX_IMAP_HOST}
+      username: ${GRCX_IMAP_USERNAME}
+      sender_filter: "emailalert@hkma.gov.hk"
+      jurisdiction: HKMA
+
     # ============================================================
     # 2. MAS 新加坡金融管理局 —— 官网无公开 RSS，官方做法走邮件订阅(IMAP)
     #    生效条件（见 grcx-workflow.yml）:
     #      a) GitHub 加 3 个 Secrets: GRCX_IMAP_HOST / GRCX_IMAP_USERNAME / GRCX_IMAP_PASSWORD
-    #      b) 用该邮箱订阅 MAS 邮件列表（发件人 mailinglist-website@mas.gov.sg）
+    #      b) 用该邮箱订阅 MAS 邮件列表
+    #    发件人两个都配：
+    #      - ack-website@mas.gov.sg        2026-12-10 用户确认（订阅确认邮件）
+    #      - mailinglist-website@mas.gov.sg GRCX 默认 / 实际发文常用
+    #    注意：确认邮件只是订阅成功通知，真正的监管发文可能用另一发件人，故两者都抓。
     # ============================================================
+    - type: imap
+      host: ${GRCX_IMAP_HOST}
+      username: ${GRCX_IMAP_USERNAME}
+      sender_filter: "ack-website@mas.gov.sg"
+      jurisdiction: MAS
     - type: imap
       host: ${GRCX_IMAP_HOST}
       username: ${GRCX_IMAP_USERNAME}
