@@ -42,7 +42,10 @@ jobs:
       - name: Generate NFRA RSS feeds
         run: |
           python3 nfra_to_rss.py
-          python3 -m http.server 8899 --directory nfra-rss > /tmp/nfra-http.log 2>&1 &
+          echo "===== generated RSS files ====="
+          ls -la nfra-rss/
+          head -8 nfra-rss/nfra-news.xml
+          nohup python3 -m http.server 8899 --directory nfra-rss > /tmp/nfra-http.log 2>&1 &
           for i in $(seq 1 10); do
             if curl -sf http://localhost:8899/nfra-news.xml > /dev/null; then
               echo "NFRA RSS server is up"
@@ -50,6 +53,33 @@ jobs:
             fi
             sleep 1
           done
+
+      - name: Diagnose NFRA + MAS sources
+        run: |
+          echo "===== NFRA local RSS server ====="
+          curl -sS -o /dev/null -w "nfra-news.xml HTTP %{http_code}\n" http://localhost:8899/nfra-news.xml || echo "NFRA server NOT reachable"
+          curl -sS -o /dev/null -w "nfra-rules.xml HTTP %{http_code}\n" http://localhost:8899/nfra-rules.xml || echo "NFRA server NOT reachable"
+          echo "===== MAS IMAP secrets / login ====="
+          if [ -z "$GRCX_IMAP_HOST" ] || [ -z "$GRCX_IMAP_USERNAME" ] || [ -z "$GRCX_IMAP_PASSWORD" ]; then
+            echo "MAS: one or more GRCX_IMAP_* secrets MISSING -> GRCX silently skips IMAP"
+          else
+            echo "MAS: all 3 secrets present, testing login..."
+            python3 - <<'PY'
+          import os, imaplib
+          try:
+              h = os.environ["GRCX_IMAP_HOST"]
+              u = os.environ["GRCX_IMAP_USERNAME"]
+              p = os.environ["GRCX_IMAP_PASSWORD"]
+              with imaplib.IMAP4_SSL(h, 993, timeout=30) as m:
+                  m.login(u, p)
+                  m.select("INBOX", readonly=True)
+                  st, data = m.search(None, 'FROM', '"mailinglist-website@mas.gov.sg"')
+                  n = len(data[0].split()) if (st == "OK" and data and data[0]) else 0
+                  print("MAS: login OK; emails from mailinglist-website@mas.gov.sg =", n)
+          except Exception as e:
+              print("MAS: IMAP error:", e)
+          PY
+          fi
 
       - name: Start Ollama and pull private model
         run: |
